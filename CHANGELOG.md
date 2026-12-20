@@ -1,3 +1,10 @@
+## [1.32.2](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.1...v1.32.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* cleanup allowed hosts ([909089f](https://github.com/l4rm4nd/VoucherVault/commit/909089fcf1b5386166a3470cfad8e79dfc732385))
+
 ## [1.32.1](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.0...v1.32.1) (2026-12-20)
 
 
@@ -27,11 +34,4 @@
 ### Bug Fixes
 
 * improve ownership checking ([3845e4f](https://github.com/l4rm4nd/VoucherVault/commit/3845e4f43c47e97ca9ac2ea5aadbf61a13ee2507))
-
-## [1.30.5](https://github.com/l4rm4nd/VoucherVault/compare/v1.30.4...v1.30.5) (2026-10-27)
-
-
-### Bug Fixes
-
-* bump apprise ([a64fda5](https://github.com/l4rm4nd/VoucherVault/commit/a64fda56364981a4f326a49a49d78f391a668787))
 
