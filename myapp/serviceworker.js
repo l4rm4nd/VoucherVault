@@ -1,4 +1,4 @@
-const VERSION = "v2.0.0";
+const VERSION = "v2.1.0";
 const CACHE_NAME = `vouchervault-${VERSION}`;
 const RUNTIME_CACHE = `vouchervault-runtime-${VERSION}`;
 const DATA_CACHE = `vouchervault-data-${VERSION}`;
@@ -124,6 +124,94 @@ async function clearExpiredCache() {
     }
 }
 
+/**
+ * Network First: always ask the server while online, fall back to the
+ * (non-expired) cache only when the network is unreachable.
+ */
+async function networkFirst(request, url) {
+    try {
+        return await fetch(request);
+    } catch (error) {
+        console.log('[ServiceWorker] Network failed, trying cache:', url.pathname + url.search);
+    }
+
+    if (await isCacheExpired()) {
+        console.log('[ServiceWorker] Cache expired, clearing:', url.pathname + url.search);
+        await clearExpiredCache();
+        return offlineResponse(request, url);
+    }
+
+    const cached = await matchCached(request, url);
+    if (cached) {
+        console.log('[ServiceWorker] ✓ Serving from cache (offline):', url.pathname + url.search);
+        return cached;
+    }
+    return offlineResponse(request, url);
+}
+
+/**
+ * Look up a cached response, ignoring cached redirects and tolerating
+ * sw-bypass parameters, trailing "?" and language-less root URLs.
+ */
+async function matchCached(request, url) {
+    if (request.mode !== 'navigate') {
+        return caches.match(request);
+    }
+
+    const normalized = new URL(request.url);
+    normalized.searchParams.delete('sw-bypass');
+    let key = normalized.toString();
+    if (key.endsWith('?')) {
+        key = key.slice(0, -1);
+    }
+
+    const cached = await caches.match(key);
+    if (cached) {
+        const isRedirect = cached.type === 'opaqueredirect' || (cached.status >= 300 && cached.status < 400);
+        if (!isRedirect) {
+            return cached;
+        }
+        console.log('[ServiceWorker] ⊘ Ignoring cached redirect:', url.pathname + url.search);
+    }
+
+    if (url.pathname === '/' || url.pathname === '') {
+        const results = await Promise.all(
+            SUPPORTED_LANGS.map(lang => caches.match(`/${lang}/`))
+        );
+        const langRoot = results.find(Boolean);
+        if (langRoot) {
+            return langRoot;
+        }
+    }
+    return null;
+}
+
+/**
+ * Offline response: the language-specific offline page for navigations,
+ * an empty 503 for everything else.
+ */
+async function offlineResponse(request, url) {
+    if (request.mode !== 'navigate') {
+        return new Response('', { status: 503, statusText: 'Service Unavailable' });
+    }
+
+    const langMatch = url.pathname.match(/^\/(en|de|fr|it|es)/);
+    const offlinePage = (langMatch && await caches.match(`/${langMatch[1]}/offline/`)) ||
+        await caches.match('/offline/');
+    if (offlinePage) {
+        return offlinePage;
+    }
+
+    return new Response(
+        '<html><body><h1>Offline</h1><p>You are currently offline and this page is not cached.</p></body></html>',
+        {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: new Headers({ 'Content-Type': 'text/html' })
+        }
+    );
+}
+
 // Install event - cache static assets
 self.addEventListener("install", event => {
     console.log('[ServiceWorker] Installing v' + VERSION);
@@ -158,8 +246,9 @@ self.addEventListener('activate', event => {
             return Promise.all(
                 cacheNames
                     .filter(cacheName => {
-                        return cacheName.startsWith('vouchervault-') || 
-                               cacheName.startsWith('django-pwa-');
+                        return cacheName.startsWith('vouchervault-') ||
+                               cacheName.startsWith('django-pwa-') ||
+                               cacheName === 'PAGE_CACHE'; // legacy mis-named cache
                     })
                     .filter(cacheName => {
                         return cacheName !== CACHE_NAME && 
@@ -242,188 +331,11 @@ self.addEventListener("fetch", event => {
 
     const shouldSkipCache = skipCachePaths.some(path => url.pathname.includes(path));
 
-    // Handle API requests and page data - Cache First (but check expiration)
-    if (API_CACHE_PATTERNS.some(pattern => pattern.test(url.pathname))) {
-        event.respondWith(
-            (async () => {
-                // Check if cache is expired
-                const expired = await isCacheExpired();
-                
-                if (expired) {
-                    console.log('[ServiceWorker] Cache expired, clearing and fetching fresh data:', url.pathname + url.search);
-                    await clearExpiredCache();
-                    
-                    // Go straight to network
-                    try {
-                        return await fetch(request);
-                    } catch (error) {
-                        // Network failed, fall back to offline page for navigation
-                        if (request.mode === 'navigate') {
-                            return caches.match('/offline/') || new Response('Offline', { status: 503 });
-                        }
-                        return new Response('Offline', { status: 503 });
-                    }
-                }
-
-                // Cache is still valid, use it
-                const cachedResponse = await caches.match(request);
-                if (cachedResponse) {
-                    console.log('[ServiceWorker] ✓ Serving API/page from cache:', url.pathname + url.search);
-                    return cachedResponse;
-                }
-
-                // No cache, go to network
-                try {
-                    return await fetch(request);
-                } catch (error) {
-                    if (request.mode === 'navigate') {
-                        return caches.match('/offline/') || new Response('Offline', { status: 503 });
-                    }
-                    return new Response('Offline', { status: 503 });
-                }
-            })()
-        );
-        return;
-    }
-
-    // Handle navigation requests - Cache First (but check expiration)
-    if (request.mode === 'navigate') {
-        console.log('[ServiceWorker] Navigation request:', url.pathname + url.search);
-
-        const bypassCache = url.searchParams.has('sw-bypass');
-        const normalizedUrl = (() => {
-            const normalized = new URL(request.url);
-            normalized.searchParams.delete('sw-bypass');
-            const normalizedString = normalized.toString();
-            return normalizedString.endsWith('?') ? normalizedString.slice(0, -1) : normalizedString;
-        })();
-
-        if (bypassCache) {
-            event.respondWith(
-                fetch(request).then(response => {
-                    return response;
-                }).catch(() => {
-                    return caches.match(normalizedUrl).then(cachedResponse => {
-                        if (cachedResponse) {
-                            console.log('[ServiceWorker] ✓ Bypass fallback to cache:', url.pathname + url.search);
-                            return cachedResponse;
-                        }
-                        const langMatch = url.pathname.match(/^\/(en|de|fr|it|es)/);
-                        const offlineUrl = langMatch ? `/${langMatch[1]}/offline/` : '/offline/';
-                        return caches.match(offlineUrl);
-                    });
-                })
-            );
-            return;
-        }
-
-        event.respondWith(
-            (async () => {
-                // Check if cache is expired
-                const expired = await isCacheExpired();
-                
-                if (expired) {
-                    console.log('[ServiceWorker] Cache expired for navigation, clearing:', url.pathname + url.search);
-                    await clearExpiredCache();
-                    
-                    // Try network first since cache is expired
-                    try {
-                        return await fetch(request);
-                    } catch (error) {
-                        console.log('[ServiceWorker] ✗ Network failed and cache expired, showing offline page');
-                        const langMatch = url.pathname.match(/^\/(en|de|fr|it|es)/);
-                        const offlineUrl = langMatch ? `/${langMatch[1]}/offline/` : '/offline/';
-                        return caches.match(offlineUrl) || new Response(
-                            '<html><body><h1>Offline</h1><p>You are currently offline and the cache has expired.</p></body></html>',
-                            {
-                                status: 503,
-                                statusText: 'Service Unavailable',
-                                headers: new Headers({ 'Content-Type': 'text/html' })
-                            }
-                        );
-                    }
-                }
-
-                // Cache is still valid, try to use it
-                // Try to match with full URL (including query params)
-                let cachedResponse = await caches.match(request.url);
-                
-                if (cachedResponse) {
-                    const isRedirect = cachedResponse.type === 'opaqueredirect' || (cachedResponse.status >= 300 && cachedResponse.status < 400);
-                    if (!isRedirect) {
-                        console.log('[ServiceWorker] ✓ Found in cache:', url.pathname + url.search);
-                        return cachedResponse;
-                    }
-                    console.log('[ServiceWorker] ⊘ Ignoring cached redirect:', url.pathname + url.search);
-                    cachedResponse = null;
-                }
-
-                console.log('[ServiceWorker] ✗ Not in cache:', url.pathname + url.search);
-
-                // If URL has trailing ? with no params, try without it
-                if (request.url.endsWith('?')) {
-                    const urlWithoutQuestion = request.url.slice(0, -1);
-                    console.log('[ServiceWorker] Trying without trailing ?:', urlWithoutQuestion);
-                    const alt = await caches.match(urlWithoutQuestion);
-                    if (alt) {
-                        console.log('[ServiceWorker] ✓ Found alternative in cache');
-                        return alt;
-                    }
-                }
-
-                // For root page requests, check language-specific roots too
-                if (url.pathname === '/' || url.pathname === '') {
-                    console.log('[ServiceWorker] Root page requested, searching for language-specific root...');
-
-                    const langCodes = [...SUPPORTED_LANGS];
-                    const langPromises = langCodes.map(lang =>
-                        caches.match(`/${lang}/`).then(res => ({ lang, res }))
-                    );
-
-                    const results = await Promise.all(langPromises);
-                    const cached = results.find(r => r.res);
-                    if (cached) {
-                        console.log('[ServiceWorker] ✓ Found cached language root:', `/${cached.lang}/`);
-                        return cached.res;
-                    }
-                }
-
-                // No cache found, try network
-                try {
-                    return await fetch(request);
-                } catch (error) {
-                    console.log('[ServiceWorker] ✗ No cached page, showing offline page');
-
-                    // Try to get language-specific offline page first
-                    const langMatch = url.pathname.match(/^\/(en|de|fr|it|es)/);
-                    const offlineUrl = langMatch ? `/${langMatch[1]}/offline/` : '/offline/';
-
-                    const offlinePage = await caches.match(offlineUrl);
-                    if (offlinePage) {
-                        console.log('[ServiceWorker] ✓ Serving offline page:', offlineUrl);
-                        return offlinePage;
-                    }
-                    
-                    // Try generic offline page as fallback
-                    const genericOffline = await caches.match('/offline/');
-                    if (genericOffline) {
-                        console.log('[ServiceWorker] ✓ Serving generic offline page');
-                        return genericOffline;
-                    }
-                    
-                    // Last resort: return a basic offline response
-                    console.log('[ServiceWorker] ✗ No offline page cached, using fallback HTML');
-                    return new Response(
-                        '<html><body><h1>Offline</h1><p>You are currently offline and this page is not cached.</p></body></html>',
-                        {
-                            status: 503,
-                            statusText: 'Service Unavailable',
-                            headers: new Headers({ 'Content-Type': 'text/html' })
-                        }
-                    );
-                }
-            })()
-        );
+    // API requests, page data and navigations - Network First.
+    // The cache is only an offline fallback: serving it while online would show
+    // pages (and stale CSRF tokens) cached under whichever account filled it.
+    if (request.mode === 'navigate' || API_CACHE_PATTERNS.some(pattern => pattern.test(url.pathname))) {
+        event.respondWith(networkFirst(request, url));
         return;
     }
 
@@ -458,24 +370,8 @@ self.addEventListener("fetch", event => {
         return;
     }
 
-    // Default: Cache First with network fallback
-    event.respondWith(
-        caches.match(request).then(cached => {
-            if (cached) {
-                return cached;
-            }
-            return fetch(request).then(response => {
-                return response;
-            }).catch(() => {
-                // Return a basic 503 response for uncached resources when offline
-                console.log('[ServiceWorker] Resource not cached and offline:', url.pathname);
-                return new Response('', {
-                    status: 503,
-                    statusText: 'Service Unavailable'
-                });
-            });
-        })
-    );
+    // Default: Network First with cache fallback
+    event.respondWith(networkFirst(request, url));
 });
 
 // Background sync for offline changes

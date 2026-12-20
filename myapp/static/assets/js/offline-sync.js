@@ -3,6 +3,93 @@
  * Handles offline data storage, sync queue, and network detection
  */
 
+/**
+ * Cache ownership
+ *
+ * Offline data (Cache Storage, IndexedDB) is shared by everyone using this
+ * browser profile. It belongs to the account that last logged in: base.html
+ * exposes an opaque per-user tag (HMAC keyed with the server secret, not the
+ * user id), and whenever it differs from the stored one, all user data is
+ * purged before anything reads or replays it.
+ */
+window.vvCacheOwner = {
+    STORAGE_KEY: 'vv_cache_owner',
+    DB_NAME: 'VoucherVaultOfflineDB',
+    USER_CACHE_PREFIXES: ['vouchervault-pages-', 'vouchervault-data-', 'vouchervault-runtime-'],
+
+    current() {
+        const meta = document.querySelector('meta[name="vv-cache-owner"]');
+        return meta ? meta.content : '';
+    },
+
+    async enforce() {
+        const current = this.current();
+        if (!current) {
+            return; // anonymous page
+        }
+        const stored = localStorage.getItem(this.STORAGE_KEY);
+        if (stored !== current) {
+            // Unknown owner (first run of this version) counts as foreign too
+            console.log('[CacheOwner] Account changed, purging offline data');
+            await this.purge();
+            localStorage.setItem(this.STORAGE_KEY, current);
+        }
+    },
+
+    /**
+     * Delete all per-user offline data, keeping only static assets.
+     */
+    async purge() {
+        try {
+            if ('caches' in window) {
+                const names = await caches.keys();
+                await Promise.all(
+                    names
+                        .filter(name => name === 'PAGE_CACHE' ||
+                            this.USER_CACHE_PREFIXES.some(prefix => name.startsWith(prefix)))
+                        .map(name => caches.delete(name))
+                );
+            }
+        } catch (error) {
+            console.error('[CacheOwner] Failed to purge caches:', error);
+        }
+
+        try {
+            await this.clearIndexedDB();
+        } catch (error) {
+            console.error('[CacheOwner] Failed to clear IndexedDB:', error);
+        }
+
+        localStorage.removeItem('offline_cache_timestamp');
+        localStorage.removeItem(this.STORAGE_KEY);
+
+        if (typeof manualCacheManager !== 'undefined' && manualCacheManager) {
+            manualCacheManager.updateCacheStatus();
+        }
+    },
+
+    clearIndexedDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(this.DB_NAME);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+                const db = request.result;
+                const stores = ['syncQueue', 'cachedData']
+                    .filter(name => db.objectStoreNames.contains(name));
+                if (stores.length === 0) {
+                    db.close();
+                    resolve();
+                    return;
+                }
+                const tx = db.transaction(stores, 'readwrite');
+                stores.forEach(name => tx.objectStore(name).clear());
+                tx.oncomplete = () => { db.close(); resolve(); };
+                tx.onerror = () => { db.close(); reject(tx.error); };
+            };
+        });
+    }
+};
+
 class OfflineSyncManager {
     constructor() {
         this.dbName = 'VoucherVaultOfflineDB';
@@ -19,7 +106,14 @@ class OfflineSyncManager {
      */
     async init() {
         try {
-            await this.initIndexedDB();
+            try {
+                await this.initIndexedDB();
+            } finally {
+                // Must run before syncPendingChanges(): a queue left by another
+                // account would otherwise be replayed under this user's session.
+                // Runs after initIndexedDB so the schema exists before it opens the DB.
+                await window.vvCacheOwner.enforce();
+            }
             this.setupNetworkListeners();
             this.setupServiceWorker();
             

@@ -37,6 +37,7 @@
   <meta content="" name="description">
   <meta content="" name="keywords">
   {% progressive_web_app_meta %}
+  {% if pwa_cache_owner %}<meta name="vv-cache-owner" content="{{ pwa_cache_owner }}">{% endif %}
 
   <!-- Favicons -->
   <link href="{% static 'assets/img/favicon.ico' %}" rel="shortcut icon">
@@ -405,41 +406,41 @@
       document.getElementById('languageForm').submit();
     });
 
-    // CSRF Fix: Force page reload before logout to get fresh CSRF token
+    // Logout: purge this account's offline data, then submit with a fresh CSRF token
     const logoutForm = document.getElementById('logout-form');
     if (logoutForm) {
+      const purgeAndSubmit = async () => {
+        try {
+          await window.vvCacheOwner.purge();
+        } catch (err) {
+          console.error('[Logout] Failed to purge offline data:', err);
+        }
+        logoutForm.submit(); // form.submit() does not re-fire the submit event
+      };
+
       logoutForm.addEventListener('submit', function(e) {
-        // Check if we just reloaded (to avoid infinite loop)
+        e.preventDefault();
         const urlParams = new URLSearchParams(window.location.search);
-        
+
         if (!urlParams.has('sw-bypass')) {
-          // First click: reload page with sw-bypass to get fresh content
-          e.preventDefault();
+          // Page may have come from the offline cache with a stale CSRF token:
+          // reload it from the network first, then log out automatically.
           console.log('[Logout] Reloading page to get fresh CSRF token...');
-          
-          // Store logout intent in sessionStorage
           sessionStorage.setItem('pending-logout', 'true');
-          
-          // Reload with cache bypass
           const url = new URL(window.location.href);
           url.searchParams.set('sw-bypass', '1');
           window.location.href = url.toString();
         } else {
-          // Second click after reload: proceed with logout
-          console.log('[Logout] Fresh page loaded, proceeding with logout');
           sessionStorage.removeItem('pending-logout');
-          // Let form submit normally
+          purgeAndSubmit();
         }
       });
-      
+
       // Auto-submit logout if we just reloaded for logout
       if (sessionStorage.getItem('pending-logout') === 'true') {
         console.log('[Logout] Auto-submitting after page refresh');
         sessionStorage.removeItem('pending-logout');
-        // Small delay to ensure page is fully loaded
-        setTimeout(() => {
-          logoutForm.submit();
-        }, 100);
+        setTimeout(purgeAndSubmit, 100);
       }
     }
   </script>

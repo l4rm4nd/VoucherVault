@@ -146,7 +146,7 @@ class PageCacheHelper {
                 
                 if (response.ok) {
                     // Manually add to PAGE_CACHE since these aren't navigation requests
-                    const cache = await caches.open('PAGE_CACHE');
+                    const cache = await caches.open('vouchervault-pages-v2.1.0');
                     await cache.put(url, response.clone());
                     console.log(`[PageCache] ✓ Cached essential page: ${url}`);
                 } else {

@@ -7,7 +7,7 @@ class ManualCacheManager {
     constructor() {
         this.CACHE_DURATION = 48 * 60 * 60 * 1000; // 48 hours in milliseconds
         this.CACHE_KEY = 'offline_cache_timestamp';
-        this.VERSION = 'v2.0.0';
+        this.VERSION = 'v2.1.0'; // keep in sync with serviceworker.js
         this.PAGE_CACHE_NAME = `vouchervault-pages-${this.VERSION}`;
         this.init();
     }
@@ -257,8 +257,11 @@ class ManualCacheManager {
                 }
             }
 
-            // Save cache timestamp
+            // Save cache timestamp and the account the cache belongs to
             localStorage.setItem(this.CACHE_KEY, Date.now().toString());
+            if (window.vvCacheOwner) {
+                localStorage.setItem(window.vvCacheOwner.STORAGE_KEY, window.vvCacheOwner.current());
+            }
 
             console.log(`[ManualCache] ✓ Cached ${cached} pages, ${failed} failed`);
             this.showToast('Success', `Cached ${cached} pages for offline use (valid for 48 hours)`, 'success');
@@ -285,7 +288,7 @@ class ManualCacheManager {
 
         try {
             const cacheNames = await caches.keys();
-            const vaultCaches = cacheNames.filter(name => name.includes('vouchervault'));
+            const vaultCaches = cacheNames.filter(name => name.includes('vouchervault') || name === 'PAGE_CACHE');
             
             console.log(`[ManualCache] Purging ${vaultCaches.length} caches:`, vaultCaches);
             

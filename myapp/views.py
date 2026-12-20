@@ -52,7 +52,12 @@ def post_logout(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     else:
-        return render(request, 'registration/post-logout.html')
+        response = render(request, 'registration/post-logout.html')
+        # Drop the browser's HTTP cache for this origin. Not "storage": that would also
+        # wipe unrelated preferences (dark mode, language). Offline data is purged
+        # client-side on logout and again on any account switch (vvCacheOwner).
+        response['Clear-Site-Data'] = '"cache"'
+        return response
 
 @require_GET
 def offline(request):
