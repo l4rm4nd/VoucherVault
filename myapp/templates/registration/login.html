@@ -174,7 +174,7 @@
     {% if "OIDC_AUTOLOGIN"|env %}
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-                window.location.href = "{% url 'oidc_authentication_init' %}?next={{next}}";
+                window.location.href = "{% url 'oidc_authentication_init' %}?next={{ next|urlencode }}";
         });
     </script>
     {% endif %}

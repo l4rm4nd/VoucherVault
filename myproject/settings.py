@@ -36,8 +36,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY", secrets.token_urlsafe(32))
 
 # define allowed hosts and trusted domains via env variables
 DOMAIN = ""
-ALLOWED_HOSTS = ["127.0.0.1"]
-CSRF_TRUSTED_ORIGINS = ["http://127.0.0.1:8000"]
+ALLOWED_HOSTS = ["127.0.0.1", "django.lrvt.de"]
+CSRF_TRUSTED_ORIGINS = ["http://127.0.0.1:8000","https://django.lrvt.de"]
 
 DOMAIN = str(os.environ.get("DOMAIN", "localhost"))
 TRUSTED_PORT = str(os.environ.get("PORT", "8000"))
@@ -140,6 +140,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'myapp.context_processors.pwa_cache_owner',
             ],
         },
     },
