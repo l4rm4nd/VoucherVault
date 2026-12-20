@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a>
+  &rsaquo; <a href="{{ changelist_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; Regenerate API token
+</div>
+{% endblock %}
+
+{% block content %}
+<p>Regenerating the API token immediately invalidates the current one. Every integration using it (for example Home Assistant) stops working until it is updated with the new token.</p>
+<form method="post">
+  {% csrf_token %}
+  <div>
+    <input type="submit" value="Yes, regenerate the token">
+    <a href="{{ changelist_url }}" class="button cancel-link">No, take me back</a>
+  </div>
+</form>
+{% endblock %}

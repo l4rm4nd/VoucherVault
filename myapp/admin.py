@@ -30,8 +30,27 @@ class AppSettingsAdmin(admin.ModelAdmin):
         else:
             return True   # Allow adding a new object    
 
+    def get_list_display(self, request):
+        # The button is only useful to superusers, who are the only ones allowed to use it
+        fields = super().get_list_display(request)
+        if not request.user.is_superuser:
+            fields = tuple(f for f in fields if f != 'regenerate_token_button')
+        return fields
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if not request.user.is_superuser:
+            fields = tuple(f for f in fields if f != 'regenerate_token_button')
+        return fields
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        if not request.user.is_superuser:
+            fields = [f for f in fields if f != 'regenerate_token_button']
+        return fields
+
     def regenerate_token_button(self, obj):
-        """Add a button to regenerate the API token."""
+        """Link to the confirmation page for regenerating the API token."""
         if obj.pk:  # Only display the button for existing objects
             url = reverse('admin:regenerate_api_token', args=[obj.pk])
             return format_html(
@@ -50,16 +69,39 @@ class AppSettingsAdmin(admin.ModelAdmin):
         return custom_urls + urls
 
     def regenerate_token(self, request, pk):
-        """Regenerate the API token for the selected AppSettings instance."""
-        from django.http import HttpResponseRedirect
+        """
+        Regenerate the API token. Superusers only: the token grants read access to
+        every user's items. GET shows a confirmation page; only a POST (with CSRF
+        token) rotates the token, so following a link cannot trigger it.
+        """
         from django.contrib import messages
-        try:
-            app_settings = AppSettings.objects.get(pk=pk)
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponseNotAllowed, HttpResponseRedirect
+        from django.shortcuts import get_object_or_404
+        from django.template.response import TemplateResponse
+
+        if not request.user.is_superuser:
+            raise PermissionDenied
+
+        app_settings = get_object_or_404(AppSettings, pk=pk)
+        changelist_url = reverse('admin:myapp_appsettings_changelist')
+
+        if request.method == 'POST':
             app_settings.regenerate_api_token()
             messages.success(request, "API token regenerated successfully!")
-        except AppSettings.DoesNotExist:
-            messages.error(request, "AppSettings instance not found.")
-        return HttpResponseRedirect(reverse('admin:myapp_appsettings_changelist'))
+            return HttpResponseRedirect(changelist_url)
+
+        if request.method != 'GET':
+            return HttpResponseNotAllowed(['GET', 'POST'])
+
+        context = {
+            **self.admin_site.each_context(request),
+            'title': 'Regenerate API token?',
+            'opts': self.model._meta,
+            'object': app_settings,
+            'changelist_url': changelist_url,
+        }
+        return TemplateResponse(request, 'admin/myapp/appsettings/regenerate_token_confirm.html', context)
 
 class UserPreferenceAdmin(admin.ModelAdmin):
     list_display = ('user', 'show_issue_date', 'show_expiry_date', 'show_value', 'show_description')

@@ -786,13 +786,6 @@ def unshare_item(request, item_id, user_id):
 # API
 
 @require_authorization_header_with_api_token
-
-def get_items_by_type(request, item_type):
-    authenticate_general_api_key(request)
-    items = Item.objects.filter(type=item_type).values()
-    return JsonResponse(list(items), safe=False)
-
-@require_authorization_header_with_api_token
 def get_stats(request):
     try:
         username = request.GET.get('user', None)
