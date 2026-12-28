@@ -1,3 +1,10 @@
+## [1.32.3](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.2...v1.32.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* transaction history; fixes [#156](https://github.com/l4rm4nd/VoucherVault/issues/156) ([fde8f07](https://github.com/l4rm4nd/VoucherVault/commit/fde8f07b9e804f158cf5900c9fb1c58e7ce466ba))
+
 ## [1.32.2](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.1...v1.32.2) (2026-12-20)
 
 
@@ -27,11 +34,4 @@
 ### Features
 
 * add optional url; fix [#149](https://github.com/l4rm4nd/VoucherVault/issues/149); bump libs ([53d22c1](https://github.com/l4rm4nd/VoucherVault/commit/53d22c1ca7267b5840988b91829de70f803bd346))
-
-## [1.30.6](https://github.com/l4rm4nd/VoucherVault/compare/v1.30.5...v1.30.6) (2026-11-03)
-
-
-### Bug Fixes
-
-* improve ownership checking ([3845e4f](https://github.com/l4rm4nd/VoucherVault/commit/3845e4f43c47e97ca9ac2ea5aadbf61a13ee2507))
 
