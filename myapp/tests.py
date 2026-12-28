@@ -13,7 +13,7 @@ class TransactionTests(TestCase):
         # URLs are language-prefixed
         translation.activate('en')
         self.addCleanup(translation.deactivate)
-        self.user = User.objects.create_user('alice', password='secret')
+        self.user = User.objects.create_user('alice')
         self.client.force_login(self.user)
         self.item = Item.objects.create(
             user=self.user,
