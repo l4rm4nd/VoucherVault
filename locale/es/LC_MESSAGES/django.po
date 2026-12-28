@@ -1033,3 +1033,9 @@ msgstr "Mostrar fecha de emisión"
 
 msgid "Show expiry date"
 msgstr "Mostrar fecha de caducidad"
+
+msgid "Spend"
+msgstr "Gastar"
+
+msgid "Add funds"
+msgstr "Añadir saldo"

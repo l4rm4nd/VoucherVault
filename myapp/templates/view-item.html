@@ -712,6 +712,16 @@ a.action-btn-secondary:hover {
   align-items: end;
 }
 
+.transaction-form-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.transaction-form-actions .action-btn {
+  flex: 1;
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .transaction-form-row {
     grid-template-columns: 1fr;
@@ -1239,15 +1249,20 @@ body.dark-mode .action-btn-secondary:hover {
             <div class="transaction-form-row">
               <div class="form-group">
                 <label for="description">{% trans "Description" %}</label>
-                <input type="text" id="description" name="description" placeholder="{% trans 'Enter description' %}" required>
+                <input type="text" id="description" name="description" value="{{ form.description.value|default_if_none:'' }}" placeholder="{% trans 'Enter description' %}" maxlength="255" required>
               </div>
               <div class="form-group">
                 <label for="value">{% trans "Value" %}</label>
-                <input type="number" id="value" name="value" step="0.01" placeholder="{% trans 'e.g. -5.00 or +5.00' %}" required>
+                <input type="number" id="value" name="value" value="{{ form.value.value|default_if_none:'' }}" min="0.01" step="0.01" inputmode="decimal" placeholder="5.00" required>
               </div>
-              <button type="submit" class="action-btn action-btn-primary" style="height: fit-content;">
-                <i class="bi bi-plus-lg"></i> {% trans "Add" %}
-              </button>
+              <div class="transaction-form-actions">
+                <button type="submit" name="transaction_type" value="spend" class="action-btn action-btn-primary">
+                  <i class="bi bi-dash-lg"></i> {% trans "Spend" %}
+                </button>
+                <button type="submit" name="transaction_type" value="add" class="action-btn action-btn-success">
+                  <i class="bi bi-plus-lg"></i> {% trans "Add funds" %}
+                </button>
+              </div>
             </div>
           </form>
           

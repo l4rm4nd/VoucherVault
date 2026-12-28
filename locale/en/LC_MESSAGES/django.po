@@ -3668,3 +3668,12 @@ msgstr ""
 #: venv/lib/python3.10/site-packages/timezone_field/rest_framework.py:10
 msgid "A valid timezone is required."
 msgstr ""
+
+msgid "Spend"
+msgstr ""
+
+msgid "Add funds"
+msgstr ""
+
+msgid "Transaction value must not be zero."
+msgstr ""

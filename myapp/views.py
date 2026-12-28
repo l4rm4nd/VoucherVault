@@ -514,6 +514,13 @@ def delete_transaction(request, transaction_id):
     # Delete the transaction
     transaction.delete()
 
+    # Keep the used status in line with the remaining balance
+    total_value = item.value + sum(t.value for t in item.transactions.all())
+    is_used = total_value <= 0
+    if item.is_used != is_used:
+        item.is_used = is_used
+        item.save()
+
     return redirect('view_item', item_uuid=item.id)
 
 @require_POST

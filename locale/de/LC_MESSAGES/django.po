@@ -3942,3 +3942,12 @@ msgstr "Einträge sortieren nach"
 
 msgid "Sort Order"
 msgstr "Sortierreihenfolge"
+
+msgid "Spend"
+msgstr "Ausgeben"
+
+msgid "Add funds"
+msgstr "Aufladen"
+
+msgid "Transaction value must not be zero."
+msgstr "Der Transaktionswert darf nicht null sein."

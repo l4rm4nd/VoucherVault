@@ -3939,3 +3939,12 @@ msgstr "Trier les articles par"
 
 msgid "Sort Order"
 msgstr "Ordre de tri"
+
+msgid "Spend"
+msgstr "Dépenser"
+
+msgid "Add funds"
+msgstr "Recharger"
+
+msgid "Transaction value must not be zero."
+msgstr "La valeur de la transaction ne doit pas être nulle."

@@ -103,6 +103,20 @@ class ItemForm(forms.ModelForm):
         return cleaned_data
 
 class TransactionForm(forms.ModelForm):
+    SPEND = 'spend'
+    ADD = 'add'
+
+    # Set by the submit button used. Mobile number keyboards often lack a minus
+    # key, so the user enters a positive amount and the sign is applied here.
+    # Without it, the value is taken as already signed.
+    transaction_type = forms.ChoiceField(
+        choices=[(SPEND, _('Spend')), (ADD, _('Add funds'))],
+        required=False,
+    )
+
+    # clean_value() depends on transaction_type being cleaned first
+    field_order = ['transaction_type', 'description', 'value']
+
     class Meta:
         model = Transaction
         fields = ['description', 'value']
@@ -115,7 +129,14 @@ class TransactionForm(forms.ModelForm):
         value = self.cleaned_data['value']
         if value == 0:
             raise forms.ValidationError(_('Transaction value must not be zero.'))
-        
+
+        transaction_type = self.cleaned_data.get('transaction_type')
+        if transaction_type:
+            if value < 0:
+                raise forms.ValidationError(_('Value must be positive.'))
+            if transaction_type == self.SPEND:
+                value = -value
+
         if self.item and value < 0:
             # Only guard against going negative for spend transactions
             total_value = self.item.value + sum(t.value for t in self.item.transactions.all()) + value
