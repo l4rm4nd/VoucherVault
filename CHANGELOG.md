@@ -1,3 +1,10 @@
+## [1.32.4](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.3...v1.32.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* bandit ci ([2e9812f](https://github.com/l4rm4nd/VoucherVault/commit/2e9812f24e12bcb85fcdeac4554a7b50f50c1b3f))
+
 ## [1.32.3](https://github.com/l4rm4nd/VoucherVault/compare/v1.32.2...v1.32.3) (2026-12-28)
 
 
@@ -27,11 +34,4 @@
 ### Features
 
 * add spanish translation ([8908069](https://github.com/l4rm4nd/VoucherVault/commit/8908069fd56a6506eb7f0fb889b021ef5b5167ea))
-
-## [1.31.0](https://github.com/l4rm4nd/VoucherVault/compare/v1.30.6...v1.31.0) (2026-11-09)
-
-
-### Features
-
-* add optional url; fix [#149](https://github.com/l4rm4nd/VoucherVault/issues/149); bump libs ([53d22c1](https://github.com/l4rm4nd/VoucherVault/commit/53d22c1ca7267b5840988b91829de70f803bd346))
 
