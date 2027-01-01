@@ -7,6 +7,7 @@ import apprise
 import os
 from dotenv import load_dotenv
 from datetime import timedelta
+from html import escape
 
 # Load environment variables from .env file
 load_dotenv()
@@ -73,11 +74,14 @@ class Command(BaseCommand):
                     apobj.add(url.strip())
 
                 # Prepare the notification message
-                message = '<b>The following items are about to expire:</b>\n\n'
-                message += '<pre>Type       Name              Expiry Date  Value</pre>\n'
-                message += '<pre>---------- ----------------  -----------  -----</pre>\n'
+                # One <pre> block for the whole table keeps the rows together on
+                # all targets. The <br> preserves the line break on Pushover.
+                rows = [
+                    'Type       Name              Expiry Date  Value',
+                    '---------- ----------------  -----------  -----',
+                ]
                 for item in items_to_notify:
-                    message += f'<pre>{item.type:<10} {item.name:<16}  {item.expiry_date.strftime("%Y-%m-%d")}  {item.value} {item.currency}</pre>\n'
+                    rows.append(f'{item.type:<10} {item.name:<16}  {item.expiry_date.strftime("%Y-%m-%d")}  {item.value} {item.currency}')
 
                     # Mark the notification as sent (regular or last chance)
                     item.default_expiry_notification_sent = True
@@ -88,12 +92,16 @@ class Command(BaseCommand):
 
                     item.save()
 
+                # Escape user input such as "H&M" or "<...>" before embedding it in HTML
+                table = escape('\n'.join(rows), quote=False)
+                message = f'<b>The following items are about to expire:</b><br>\n<pre>{table}</pre>'
+
                 # Send the notification
                 apobj.notify(
                     body=message,
                     title='⚠️ Expiring Items Notification',
                     notify_type=apprise.NotifyType.INFO,
-                    body_format=apprise.NotifyFormat.MARKDOWN  # Use Markdown for better formatting
+                    body_format=apprise.NotifyFormat.HTML  # The message body is HTML
                 )
 
                 self.stdout.write(self.style.SUCCESS(f'Successfully sent notifications for user: {profile.user.username}'))
